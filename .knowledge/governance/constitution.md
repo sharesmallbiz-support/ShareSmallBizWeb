@@ -1,4 +1,4 @@
-# BSW.DevSpark Constitution
+# DevSpark Constitution
 
 ## Core Principles
 
@@ -31,21 +31,19 @@ reversible via version control.
 ### II. Explicit Over Implied (NON-NEGOTIABLE)
 
 Application scope, review scope, and governance scope must be declared explicitly.
-BSW.DevSpark must not silently infer scope from working directory, branch naming, or heuristic detection.
+DevSpark must not silently infer scope from working directory, branch naming, or heuristic detection.
 Ambiguous context must produce a clear error, not a guess.
 
 ### III. Ownership Boundary (NON-NEGOTIABLE)
 
-`.devspark/` is the installed framework payload and the only directory BSW.DevSpark installs, upgrades, or
+`.devspark/` is the installed framework payload and the only directory DevSpark installs, upgrades, or
 removes. All other repository roots are repository-owned work product. As of v1.5.0 the repository-owned
 roots are:
 
 - `.devspark.work/` — DevSpark-generated work products (specs, quickfixes, pr-reviews, audits,
   metrics, telemetry, DevSpark configuration).
 - `.knowledge/` — long-term knowledge for both agents and users: current authoritative technical and
-  governance truth, plus published user-facing guidance under `.knowledge/guides/`. `.documentation/`
-  is a legacy, pre-v6 location for the latter — no longer written to; the four-root migration folds
-  any remaining content into `.knowledge/guides/`.
+  governance truth, plus published user-facing guidance under `.knowledge/guides/`.
 - `.archive/` — the landing place for all old work products, grouped by release. This source
   repository authors the product website under `site/src/` and generates `site/_site/`.
 
@@ -117,8 +115,8 @@ with zero errors against the project `.markdownlint-cli2.jsonc` configuration.
 **MUST requirements:**
 
 - Every markdown file merged to the default branch MUST produce zero markdownlint errors.
-- The CI lint gate (the markdownlint step in `azure-pipelines.yml`) MUST run on every build and
-  MUST be required-to-pass before merge.
+- The CI lint gate (the `markdownlint` job in `.github/workflows/lint.yml`) MUST run on every build
+  and MUST be required-to-pass before merge.
 - Every path excluded via the `ignores` block in `.markdownlint-cli2.jsonc` MUST carry an inline
   rationale comment (e.g., `// runtime artifacts — gitignored, not committed`).
 - New `ignores` entries MUST be introduced in the same PR that introduces the excluded path pattern,
@@ -204,7 +202,7 @@ an advisory finding is treated as authoritative; MEDIUM for bounding and provena
 - Python 3.11+ for repo tooling and test scripts (jsonschema, PyYAML only — no installable package)
 - Scripts in both PowerShell and Bash; context scripts support GitHub, AzDO, and GitLab
 - Install/upgrade must never overwrite `.knowledge/` or `.archive/` user artifacts
-- BSW.DevSpark must never create an Azure DevOps work item of type `User Story`, and must never
+- DevSpark must never create an Azure DevOps work item of type `User Story`, and must never
   delegate to another command or integration to create one. No lifecycle command (specify, plan,
   tasks, implement, verify, closeout, PR, or release) creates a work item of any type as a side
   effect, and a missing external tracking record is never a reason to create one. Existing records
@@ -238,7 +236,7 @@ an advisory finding is treated as authoritative; MEDIUM for bounding and provena
 
 ## Governance
 
-This constitution supersedes all other development practices in the BSW.DevSpark repository.
+This constitution supersedes all other development practices in the DevSpark repository.
 Amendments require: documentation of the change, leadership approval, and a migration plan for any
 affected workflows or repositories.
 
@@ -252,7 +250,7 @@ affected workflows or repositories.
 - [Engineering Manifesto and Philosophy](devspark-philosophy.md)
 - [Prompt Mapping](devspark-prompt-mapping.md)
 
-**Version**: 1.8.0 | **Ratified**: 2026-04-06 | **Last Amended**: 2026-10-11
+**Version**: 1.8.1 | **Ratified**: 2026-04-06 | **Last Amended**: 2026-12-15
 
 > **Proposed alignment, pending the approval required by Governance:** the Delta-centered
 > assurance wording above is supplied for ratification; replacing a repository file alone does

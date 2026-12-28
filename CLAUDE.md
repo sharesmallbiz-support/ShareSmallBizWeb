@@ -1,8 +1,8 @@
 # Project Guide
 
-## BSW.DevSpark Commands
+## DevSpark Commands
 
-This project uses BSW.DevSpark for spec-driven development. Available slash commands:
+This project uses DevSpark for spec-driven development. Available slash commands:
 
 - `/devspark-specify` — Define requirements and user stories
 - `/devspark-plan` — Create implementation plan

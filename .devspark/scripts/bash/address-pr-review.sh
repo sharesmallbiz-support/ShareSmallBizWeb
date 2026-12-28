@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# BSW.DevSpark - (c) 2026 Baylor Scott & White Health. Source: https://bsw-devspark.bswhive.com
+# DevSpark - (c) 2026 Make Bold Solutions. Source: https://dev.makeboldspark.com
 # Helper script for /devspark.address-pr-review
 # --pr-id: parse review file and emit open findings
 # --gate:  enforce staged-path isolation for code-only or review-only commits
@@ -51,7 +51,7 @@ is_review_path() {
 write_gate_failure() {
     local message="$1"
     shift
-    printf 'BSW.DevSpark: %s\n' "$message" >&2
+    printf 'DevSpark: %s\n' "$message" >&2
     if [[ $# -gt 0 ]]; then
         printf 'Offending staged paths:\n' >&2
         for path in "$@"; do
@@ -79,7 +79,7 @@ if [[ -n "$GATE" ]]; then
         if [[ ${#review_staged[@]} -gt 0 ]]; then
             write_gate_failure \
                 "Code commit gate failed. Review files must not be staged for code-only commits." \
-                "${review_staged[@]}"
+                ${review_staged[@]+"${review_staged[@]}"}
         fi
 
     elif [[ "$GATE" == "review-only" ]]; then
@@ -90,11 +90,11 @@ if [[ -n "$GATE" ]]; then
         if [[ ${#non_review_staged[@]} -gt 0 ]]; then
             write_gate_failure \
                 "Review commit gate failed. Only PR review markdown files may be staged." \
-                "${non_review_staged[@]}"
+                ${non_review_staged[@]+"${non_review_staged[@]}"}
         fi
 
     else
-        printf 'BSW.DevSpark: Invalid --gate value "%s". Expected code-only or review-only.\n' "$GATE" >&2
+        printf 'DevSpark: Invalid --gate value "%s". Expected code-only or review-only.\n' "$GATE" >&2
         exit 1
     fi
 
@@ -106,14 +106,14 @@ fi
 # PR findings mode
 # ---------------------------------------------------------------------------
 if [[ -z "$PR_ID" ]]; then
-    printf 'BSW.DevSpark: Provide --pr-id <N> or --gate <code-only|review-only>.\n' >&2
+    printf 'DevSpark: Provide --pr-id <N> or --gate <code-only|review-only>.\n' >&2
     exit 1
 fi
 
 # Strip leading #
 NORMALIZED="${PR_ID#\#}"
 if ! [[ "$NORMALIZED" =~ ^[0-9]+$ ]]; then
-    printf 'BSW.DevSpark: Invalid PR id "%s". Expected a positive integer.\n' "$PR_ID" >&2
+    printf 'DevSpark: Invalid PR id "%s". Expected a positive integer.\n' "$PR_ID" >&2
     exit 1
 fi
 
@@ -121,7 +121,7 @@ REPO_ROOT="$(get_repo_root)"
 REVIEW_FILE="$REPO_ROOT/.devspark.work/pr-review/pr-${NORMALIZED}.md"
 
 if [[ ! -f "$REVIEW_FILE" ]]; then
-    printf 'BSW.DevSpark: Review file not found: %s\n' "$REVIEW_FILE" >&2
+    printf 'DevSpark: Review file not found: %s\n' "$REVIEW_FILE" >&2
     exit 1
 fi
 
@@ -144,7 +144,7 @@ if [[ -n "$PYTHON" ]]; then
             exit 1
         fi
     else
-        printf 'BSW.DevSpark: Python inspection prerequisite check failed: %s\n' "$probe_output" >&2
+        printf 'DevSpark: Python inspection prerequisite check failed: %s\n' "$probe_output" >&2
         exit 1
     fi
 elif [[ "$HAS_MODERN_STATE" == "true" ]]; then
@@ -166,6 +166,8 @@ json_escape() {
 }
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
+# bash 3.2 has no ${var^} case modification.
+capitalize() { printf '%s%s' "$(printf '%s' "${1:0:1}" | tr '[:lower:]' '[:upper:]')" "${1:1}"; }
 trim() {
     local value="$1"
     value="${value#"${value%%[![:space:]]*}"}"
@@ -219,7 +221,7 @@ native_add() {
     done
     if [[ -n "$aliases" ]]; then
         IFS=',' read -r -a incoming <<< "$aliases"
-        for alias in "${incoming[@]}"; do
+        for alias in ${incoming[@]+"${incoming[@]}"}; do
             for ((i=0; i<${#native_ids[@]}; i++)); do
                 [[ "${native_ids[i]}" == "$alias" ]] &&
                     native_error alias-conflict "Alias $alias conflicts with a canonical finding." "line $number" "Choose a unique canonical owner."
@@ -243,7 +245,11 @@ native_add() {
 
 native_ids_from() {
     local value="$1" allow_alias="$2" slash_count
-    mapfile -t native_parsed_ids < <(grep -oE '(CON|PRD[0-9]+|C|H|M|L)-[0-9]{2,}' <<< "$value" || true)
+    # bash 3.2 has no mapfile; read the matches line by line.
+    native_parsed_ids=()
+    local parsed_id
+    while IFS= read -r parsed_id; do [[ -n "$parsed_id" ]] && native_parsed_ids+=("$parsed_id"); done \
+        < <(grep -oE '(CON|PRD[0-9]+|C|H|M|L)-[0-9]{2,}' <<< "$value" || true)
     ((${#native_parsed_ids[@]} > 0)) ||
         native_error malformed-finding "Finding-like entry has no supported identifier." "$3" \
             "Correct the identifier or resolve the unsupported entry."
@@ -302,7 +308,7 @@ if [[ "$PYTHON_READY" != "true" ]]; then
             if ((${#table_headers[@]} == 0)) && ((${#cells[@]} > 0)); then
                 header="$(lower "${cells[0]}")"
                 if [[ "$header" == id || "$header" == finding || "$header" == "finding id" ]]; then
-                    for cell in "${cells[@]}"; do table_headers+=("$(lower "$cell")"); done
+                    for cell in ${cells[@]+"${cells[@]}"}; do table_headers+=("$(lower "$cell")"); done
                     in_table=true
                     continue
                 fi
@@ -361,8 +367,6 @@ if [[ "$PYTHON_READY" != "true" ]]; then
             "Finding $fid has no explicit blocking classification." "line ${native_numbers[i]}" \
             "Install Python/PyYAML and use recover-legacy with a complete interpretation and named authorized reviewer."
         status="${native_statuses[i]}"
-        compat_status=open
-        [[ "$status" == resolved ]] && compat_status=closed
         legacy_nonauto=false
         if [[ "${native_descriptions[i]}" =~ (accepted|deferred|waived|withdrawn|wontfix|won\'t[[:space:]]+fix|already[[:space:]]+fixed[[:space:]]+upstream) ]]; then
             legacy_nonauto=true
@@ -379,14 +383,14 @@ if [[ "$PYTHON_READY" != "true" ]]; then
         elif [[ "$blocking" == true && ( "$severity" == critical || "$severity" == high || "$severity_code" == PRD ) ]]; then
             eligible=true
             route=auto
-            if [[ "$severity" == critical || "$severity" == high ]]; then reason="Open ${severity^} finding."
+            if [[ "$severity" == critical || "$severity" == high ]]; then reason="Open $(capitalize "$severity") finding."
             else reason='Open blocking PR-delta finding.'; fi
         elif [[ "$severity_code" == PRD ]]; then reason='PR-delta finding without blocking evidence.'
         else reason='Ordinary Medium or Low findings are report-only.'; fi
         aliases_json='['
         if [[ -n "${native_aliases[i]}" ]]; then
             IFS=',' read -r -a aliases <<< "${native_aliases[i]}"
-            for alias in "${aliases[@]}"; do
+            for alias in ${aliases[@]+"${aliases[@]}"}; do
                 [[ "$aliases_json" == '[' ]] || aliases_json+=,
                 aliases_json+="\"$alias\""
             done

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# BSW.DevSpark - (c) 2026 Baylor Scott & White Health. Source: https://bsw-devspark.bswhive.com
+# DevSpark - (c) 2026 Make Bold Solutions. Source: https://dev.makeboldspark.com
 """Collect release context: the durable Git delta, plus .devspark.work retention/archive candidates."""
 
 from __future__ import annotations
@@ -195,6 +195,10 @@ def main() -> int:
     args, _ = parser.parse_known_args()
 
     repo = repository_root()
+    current_branch = git(repo, "branch", "--show-current")
+    if re.match(r"^(release/|\d+-hotfix-)", current_branch):
+        print("[release] Use /devspark-release-hotfix on release/hotfix branches.", file=sys.stderr)
+        return 1
     limit = max(1, args.sample_limit)
     last_tag = git(repo, "describe", "--tags", "--abbrev=0")
     base_ref = args.from_ref or last_tag
@@ -224,7 +228,7 @@ def main() -> int:
         "WORK_ROOT": str(work_root),
         "KNOWLEDGE_ROOT": str(knowledge_root),
         "CHANGELOG_PATH": str(repo / "CHANGELOG.md"),
-        "VERSION_FILE": str(repo / ".devspark" / "BSW.DevSpark.version"),
+        "VERSION_FILE": str(repo / ".devspark" / "VERSION"),
         "CURRENT_VERSION": source_version(repo),
         "LAST_TAG": last_tag,
         "RELEASE_FROM": base_ref,

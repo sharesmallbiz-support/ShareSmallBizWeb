@@ -155,5 +155,5 @@ server/public
 # Build outputs
 publish/
 
-# BSW.DevSpark — personal overrides (never commit)
-.documentation/*/commands/
+# DevSpark — personal overrides (never commit)
+.devspark.work/*/commands/

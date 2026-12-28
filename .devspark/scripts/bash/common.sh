@@ -1,10 +1,23 @@
 #!/usr/bin/env bash
-# BSW.DevSpark - (c) 2026 Baylor Scott & White Health. Source: https://bsw-devspark.bswhive.com
+# DevSpark - (c) 2026 Make Bold Solutions. Source: https://dev.makeboldspark.com
 # Common functions and variables for all scripts
+
+# A script that has already resolved the root calls remember_repo_root, so later lookups from the
+# same directory do not start Git again (slow on Windows).
+KNOWN_REPO_ROOT=""
+KNOWN_REPO_ROOT_PWD=""
+remember_repo_root() {
+    KNOWN_REPO_ROOT="$1"
+    KNOWN_REPO_ROOT_PWD="$PWD"
+}
 
 # Get repository root, with fallback for non-git repositories
 get_repo_root() {
     local top
+    if [[ -n "$KNOWN_REPO_ROOT" && "$KNOWN_REPO_ROOT_PWD" == "$PWD" ]]; then
+        printf '%s\n' "$KNOWN_REPO_ROOT"
+        return
+    fi
     if top="$(git rev-parse --show-toplevel 2>/dev/null)"; then
         printf '%s\n' "$top"
     else
@@ -18,7 +31,7 @@ get_repo_root() {
 # Single canonical resolver for build_knowledge_index.py. The framework-managed copy under
 # .devspark/scripts/ always wins when present, so every caller (CI, site-audit, create-pr,
 # get-pr-context, release-context, /devspark-explain) agrees on one implementation. The repo-root
-# copy is used only when .devspark/scripts/ has none -- BSW.DevSpark's own self-hosted repo, where
+# copy is used only when .devspark/scripts/ has none -- DevSpark's own self-hosted repo, where
 # scripts/ IS the canonical source packaged into .devspark/scripts/ for every installed repository.
 resolve_knowledge_engine() {
     local repo_root="$1"
@@ -36,21 +49,19 @@ resolve_knowledge_engine() {
 get_devspark_version() {
     local repo_root="${1:-$(get_repo_root)}"
     local version="unknown"
-    local candidate
+    local stamp="$repo_root/.devspark/VERSION"
 
-    for candidate in "$repo_root/.devspark/BSW.DevSpark.version" "$repo_root/.documentation/DEVSPARK_VERSION"; do
-        [[ -f "$candidate" ]] || continue
-        version="$(sed -n 's/^[[:space:]]*version:[[:space:]]*\([^[:space:]]\{1,\}\).*/\1/p' "$candidate" | head -n 1)"
+    if [[ -f "$stamp" ]]; then
+        version="$(sed -n 's/^[[:space:]]*version:[[:space:]]*\([^[:space:]]\{1,\}\).*/\1/p' "$stamp" | head -n 1)"
         if [[ -z "$version" ]]; then
-            # Legacy stamps may hold a bare semver with no key.
+            # The canonical stamp also accepts a bare semver with no key.
             local bare
-            bare="$(head -n 1 "$candidate" | tr -d '[:space:]')"
+            bare="$(head -n 1 "$stamp" | tr -d '[:space:]')"
             if [[ "$bare" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+ ]]; then
                 version="$bare"
             fi
         fi
-        [[ -n "$version" ]] && break
-    done
+    fi
 
     echo "${version:-unknown}"
 }
@@ -62,12 +73,9 @@ get_devspark_revision() {
 
 get_default_doc_taxon() {
     local relative_path="$1"
-    local content="${2:-}"
     local normalized_path="${relative_path//\\//}"
-    local deprecated_pattern='pydantic_agent|AGENT_REGISTRY|REPO_MODE_AGENTS|data_field|function_name|display_card_id'
 
-    if [[ "$normalized_path" =~ ^docs/ ]] ||
-        { [[ "$normalized_path" =~ ^\.documentation/ ]] && [[ "$content" =~ $deprecated_pattern ]]; }; then
+    if [[ "$normalized_path" =~ ^docs/ ]]; then
         echo 'STALE_REFERENCE'
         return
     fi
@@ -86,10 +94,8 @@ get_default_doc_taxon() {
         .devspark.work/pr-review/*) echo 'RESEARCH_OR_CONTEXT' ;;
         .devspark.work/audit/*) echo 'RESEARCH_OR_CONTEXT' ;;
         .devspark.work/improvement-loop/*) echo 'RESEARCH_OR_CONTEXT' ;;
-        .knowledge/reference/*) echo 'REFERENCE_DATA' ;;
         .devspark.work/templates/*|.devspark.work/commands/*) echo 'ENGINEERING_PATTERN' ;;
         .devspark.work/scripts/*) echo 'OPERATIONS_RUNBOOK' ;;
-        .documentation/*) echo 'AUTHORITATIVE_REFERENCE' ;;
         *) echo 'AUTHORITATIVE_REFERENCE' ;;
     esac
 }
@@ -133,6 +139,8 @@ PY
         local pattern node_type work_type
         while IFS=$'\t' read -r pattern node_type work_type; do
             [[ -n "$pattern" ]] || continue
+            # Registry patterns are globs, so the right-hand side stays unquoted on purpose.
+            # shellcheck disable=SC2053
             if [[ "$normalized_path" == $pattern ]]; then
                 if [[ -n "$node_type" ]]; then
                     printf '%s\n' "$node_type" | tr '[:lower:]' '[:upper:]' | tr '-' '_'
@@ -158,8 +166,9 @@ get_current_branch() {
     fi
 
     # Then check git if available
-    if git rev-parse --abbrev-ref HEAD >/dev/null 2>&1; then
-        git rev-parse --abbrev-ref HEAD
+    local current
+    if current=$(git rev-parse --abbrev-ref HEAD 2>/dev/null); then
+        printf '%s\n' "$current"
         return
     fi
 
@@ -261,7 +270,7 @@ get_next_unified_index() {
 # hyphens, collapse repeats, trim leading/trailing hyphens.
 clean_branch_name() {
     local name="$1"
-    echo "$name" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed 's/-\+/-/g' | sed 's/^-//' | sed 's/-$//'
+    echo "$name" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9]/-/g' | sed -E 's/-+/-/g' | sed 's/^-//' | sed 's/-$//'
 }
 
 # Collision guard: prints "true" if this 3-digit index is already owned
@@ -323,7 +332,7 @@ resolve_template_path() {
     )
 
     local candidate
-    for candidate in "${candidates[@]}"; do
+    for candidate in ${candidates[@]+"${candidates[@]}"}; do
         if [[ -f "$candidate" ]]; then
             echo "$candidate"
             return 0
@@ -344,6 +353,11 @@ find_feature_dir_by_prefix() {
     # record lives under .devspark.work/quickfixes/, not specs/.
     if [[ "$branch_name" =~ ^[0-9]{3}-fix- ]]; then
         echo "$repo_root/.devspark.work/quickfixes"
+        return
+    fi
+
+    if [[ "$branch_name" =~ ^[0-9]{3}-work- ]]; then
+        echo "$specs_dir/$branch_name"
         return
     fi
 
@@ -399,7 +413,9 @@ get_feature_paths() {
     # Quickfix routes resolve FEATURE_DIR to .devspark.work/quickfixes/, but the
     # record file is named after the branch (e.g. 042-fix-null-guard.md), not spec.md.
     local feature_spec
-    if [[ "$feature_dir" == "$repo_root/.devspark.work/quickfixes" ]]; then
+    if [[ "$current_branch" =~ ^[0-9]{3}-work- ]]; then
+        feature_spec="$feature_dir/work.md"
+    elif [[ "$feature_dir" == "$repo_root/.devspark.work/quickfixes" ]]; then
         feature_spec="$feature_dir/$current_branch.md"
     else
         feature_spec="$feature_dir/spec.md"
@@ -616,6 +632,12 @@ get_git_user() {
 }
 
 # Emit "org\tproject\trepo" from devspark.json, falling back to the origin remote URL.
+# Percent-decode a URL path segment (Azure DevOps remotes encode spaces as %20).
+url_decode() {
+    local value="${1//+/ }"
+    printf '%b' "${value//%/\\x}"
+}
+
 get_azdo_repo_context() {
     local org project repo url
     org=$(get_devspark_config_value '.organization')
@@ -624,9 +646,9 @@ get_azdo_repo_context() {
     if [[ -z "$org" || -z "$project" || -z "$repo" ]]; then
         url=$(git remote get-url origin 2>/dev/null || echo "")
         if [[ "$url" =~ dev\.azure\.com/([^/]+)/([^/]+)/_git/([^/[:space:]]+) ]]; then
-            [[ -z "$org" ]] && org="${BASH_REMATCH[1]}"
-            [[ -z "$project" ]] && project="${BASH_REMATCH[2]}"
-            [[ -z "$repo" ]] && repo="${BASH_REMATCH[3]%.git}"
+            [[ -z "$org" ]] && org="$(url_decode "${BASH_REMATCH[1]}")"
+            [[ -z "$project" ]] && project="$(url_decode "${BASH_REMATCH[2]}")"
+            [[ -z "$repo" ]] && repo="$(url_decode "${BASH_REMATCH[3]%.git}")"
         fi
     fi
     printf '%s\t%s\t%s\n' "$org" "$project" "$repo"
@@ -697,9 +719,9 @@ get_work_tracking_context() {
     if [[ -z "$org" || -z "$project" || -z "$repo" ]]; then
         url=$(git remote get-url origin 2>/dev/null || echo "")
         if [[ "$url" =~ dev\.azure\.com/([^/]+)/([^/]+)/_git/([^/[:space:]]+) ]]; then
-            [[ -z "$org" ]] && { org="${BASH_REMATCH[1]}"; org_src="origin_remote"; }
-            [[ -z "$project" ]] && { project="${BASH_REMATCH[2]}"; project_src="origin_remote"; }
-            [[ -z "$repo" ]] && { repo="${BASH_REMATCH[3]%.git}"; repo_src="origin_remote"; }
+            [[ -z "$org" ]] && { org="$(url_decode "${BASH_REMATCH[1]}")"; org_src="origin_remote"; }
+            [[ -z "$project" ]] && { project="$(url_decode "${BASH_REMATCH[2]}")"; project_src="origin_remote"; }
+            [[ -z "$repo" ]] && { repo="$(url_decode "${BASH_REMATCH[3]%.git}")"; repo_src="origin_remote"; }
         fi
     fi
 
@@ -840,7 +862,7 @@ parse_app_context() {
     export DEVSPARK_APP_ID DEVSPARK_REPO_SCOPE
     # Set remaining args back (used by callers after sourcing)
     export DEVSPARK_REMAINING_ARGS
-    DEVSPARK_REMAINING_ARGS=("${remaining_args[@]}")
+    DEVSPARK_REMAINING_ARGS=(${remaining_args[@]+"${remaining_args[@]}"})
 }
 
 # Resolve scope and validate
@@ -966,7 +988,7 @@ generate_scope_report() {
     local repo_root
     repo_root=$(get_repo_root)
 
-    echo "## BSW.DevSpark Scope Report"
+    echo "## DevSpark Scope Report"
     echo ""
     echo "**Scope type**: ${DEVSPARK_SCOPE:-unknown}"
     echo "**Documentation root**: ${DEVSPARK_DOC_ROOT:-unknown}"
@@ -981,7 +1003,7 @@ generate_scope_report() {
             echo ""
             echo "### Declared downstream dependencies"
             IFS=',' read -r -a deps <<< "$downstream"
-            for dep in "${deps[@]}"; do
+            for dep in ${deps[@]+"${deps[@]}"}; do
                 echo "- $dep"
             done
         fi
@@ -990,7 +1012,7 @@ generate_scope_report() {
 
 # Print scope summary
 print_scope_summary() {
-    echo "--- BSW.DevSpark Scope ---"
+    echo "--- DevSpark Scope ---"
     echo "scope: ${DEVSPARK_SCOPE:-unknown}"
     echo "doc-root: ${DEVSPARK_DOC_ROOT:-unknown}"
     if [[ -n "$DEVSPARK_APP_ID" ]]; then
@@ -1053,7 +1075,7 @@ get_feature_paths_app_aware() {
     fi
 
     # Determine doc root based on app context
-    local doc_root="$repo_root/.documentation"
+    local doc_root="$repo_root/.devspark.work"
     if [[ -n "$DEVSPARK_DOC_ROOT" ]]; then
         doc_root="$DEVSPARK_DOC_ROOT"
     fi
@@ -1064,7 +1086,7 @@ get_feature_paths_app_aware() {
     if [[ -d "$specs_dir" ]]; then
         feature_dir=$(find_feature_dir_by_prefix "$(dirname "$doc_root")" "$current_branch" 2>/dev/null || echo "$specs_dir/$current_branch")
         # Re-base if we're in app scope
-        if [[ "$doc_root" != "$repo_root/.documentation" ]]; then
+        if [[ "$doc_root" != "$repo_root/.devspark.work" ]]; then
             feature_dir="$specs_dir/$current_branch"
         fi
     else
